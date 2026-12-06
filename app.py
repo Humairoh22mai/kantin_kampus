@@ -16,6 +16,8 @@ app.secret_key = 'kunci-rahasia-kantin'
 # Aksi   : Tempel (paste) kode Langkah 1 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///kantin.db'
+db = SQLAlchemy(app)
 
 # ---------------------------------------------------------------------
 # [LANGKAH 2] MODEL TABEL MENU (1 Class = 1 Tabel di SQLite)
@@ -23,6 +25,11 @@ app.secret_key = 'kunci-rahasia-kantin'
 # Aksi   : Tempel (paste) kode Langkah 2 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+class Menu(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    nama = db.Column(db.String(100), nullable=False)
+    harga = db.Column(db.Integer, nullable=False)
+    kategori = db.Column(db.String(50), default='Makanan')
 
 # ---------------------------------------------------------------------
 # [LANGKAH 3] BUAT FILE DATABASE & TABEL OTOMATIS
@@ -30,6 +37,8 @@ app.secret_key = 'kunci-rahasia-kantin'
 # Aksi   : Tempel (paste) kode Langkah 3 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+with app.app_context():
+    db.create_all()
 
 # ---------------------------------------------------------------------
 # [LANGKAH 4] READ + SEARCH + URUTKAN + HITUNG TOTAL
@@ -39,7 +48,12 @@ app.secret_key = 'kunci-rahasia-kantin'
 # ---------------------------------------------------------------------
 @app.route('/')
 def index():
-    return render_template('index.html', menu_list=[], total=0, cari='', urut='baru')
+    cari = request.args.get('cari', '')
+    urut = request.args.get('urut', 'baru')
+
+    q = Menu.query.filter(Menu.nama.contains(cari))
+    menu_list = q.order_by(Menu.harga.asc() if urut == 'murah' else Menu.id.desc()).all()
+    return render_template('index.html', menu_list=menu_list, total=Menu.query.count(), cari=cari, urut=urut)
 
 
 # ---------------------------------------------------------------------
@@ -48,6 +62,17 @@ def index():
 # Aksi   : Tempel (paste) kode Langkah 5 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+@app.route('/tambah', methods=['POST'])
+def tambah():
+    baru = Menu(
+        nama=request.form['nama'],
+        harga=int(request.form['harga']),
+        kategori=request.form['kategori']
+    )
+    db.session.add(baru)
+    db.session.commit()
+    flash('Menu berhasil disimpan ke SQLite!', 'success')
+    return redirect(url_for('index'))
 
 # ---------------------------------------------------------------------
 # [LANGKAH 6] UPDATE (EDIT MENU)
@@ -55,6 +80,17 @@ def index():
 # Aksi   : Tempel (paste) kode Langkah 6 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+@app.route('/edit/<int:id>', methods=['GET', 'POST'])
+def edit(id):
+    menu = db.get_or_404(Menu, id)
+    if request.method == 'POST':
+        menu.nama = request.form['nama']
+        menu.harga = int(request.form['harga'])
+        menu.kategori = request.form['kategori']
+        db.session.commit()
+        flash('Menu berhasil diperbarui!', 'success')
+        return redirect(url_for('index'))
+    return render_template('edit.html', menu=menu)
 
 # ---------------------------------------------------------------------
 # [LANGKAH 7] DELETE (HAPUS MENU)
@@ -62,6 +98,13 @@ def index():
 # Aksi   : Tempel (paste) kode Langkah 7 tepat di bawah garis ini:
 # ---------------------------------------------------------------------
 
+@app.route('/hapus/<int:id>', methods=['POST'])
+def hapus(id):
+    menu = db.get_or_404(Menu, id)
+    db.session.delete(menu)
+    db.session.commit()
+    flash('Menu berhasil dihapus!', 'info')
+    return redirect(url_for('index'))
 
 # Bagian di bawah ini sudah siap — TIDAK PERLU DIUBAH
 if __name__ == '__main__':
